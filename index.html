@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scooter Import Converter</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#10b981" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ImportConverter" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+</head>
+<body>
+  <div class="app">
+
+    <header class="header">
+      <div class="header-inner">
+        <span class="header-icon" aria-hidden="true">📦</span>
+        <div>
+          <h1 class="header-title">Scooter Import</h1>
+          <p class="header-sub">Conversor de Packing Lists</p>
+        </div>
+      </div>
+    </header>
+
+    <main class="main">
+
+      <!-- ── Upload card ─────────────────────────────────── -->
+      <section class="card upload-card" aria-label="Upload de planilha">
+
+        <div class="drop-zone" id="drop-zone" role="button" tabindex="0"
+             aria-label="Área de upload — arraste ou clique">
+          <div class="drop-icon" aria-hidden="true">⬆</div>
+          <p class="drop-title">Arraste o arquivo <strong>.xlsx</strong> aqui</p>
+          <p class="drop-sub">
+            ou <label class="link" for="file-input">clique para selecionar</label>
+          </p>
+          <input type="file" id="file-input" accept=".xlsx,.xls" hidden
+                 aria-label="Selecionar arquivo" />
+        </div>
+
+        <div class="file-info hidden" id="file-info">
+          <span class="file-icon" aria-hidden="true">📄</span>
+          <span class="file-name" id="file-name"></span>
+          <button class="btn-icon" id="clear-btn" title="Remover arquivo"
+                  aria-label="Remover arquivo">✕</button>
+        </div>
+
+        <div class="model-row">
+          <label class="input-label" for="model-input">
+            Modelo — opcional, detectado automaticamente
+          </label>
+          <input class="input-text" type="text" id="model-input"
+                 placeholder="ex: XE-11" maxlength="20"
+                 autocomplete="off" spellcheck="false" />
+        </div>
+
+        <!-- ── Customizações ──────────────────────────────── -->
+        <details class="settings-panel">
+          <summary class="settings-summary">⚙ Personalizar traduções</summary>
+          <div class="settings-body">
+
+            <div class="settings-group">
+              <p class="settings-group-title">Cores personalizadas</p>
+              <ul class="custom-list" id="custom-colors-list"></ul>
+              <div class="custom-add-row">
+                <input class="input-text" type="text" id="add-color-cn"
+                       placeholder="Ex: 紫色" autocomplete="off" spellcheck="false" />
+                <input class="input-text" type="text" id="add-color-en"
+                       placeholder="Ex: Purple" autocomplete="off" spellcheck="false" />
+                <button class="btn-add" id="add-color-btn" title="Adicionar cor"
+                        aria-label="Adicionar cor">+</button>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <p class="settings-group-title">Peças personalizadas</p>
+              <ul class="custom-list" id="custom-parts-list"></ul>
+              <div class="custom-add-row custom-add-row--parts">
+                <input class="input-text" type="text" id="add-part-cn"
+                       placeholder="Ex: 新零件" autocomplete="off" spellcheck="false" />
+                <input class="input-text" type="text" id="add-part-en"
+                       placeholder="Nome EN" autocomplete="off" spellcheck="false" />
+                <input class="input-text" type="text" id="add-part-pt"
+                       placeholder="Nome PT (opcional)" autocomplete="off" spellcheck="false" />
+                <button class="btn-add" id="add-part-btn" title="Adicionar peça"
+                        aria-label="Adicionar peça">+</button>
+              </div>
+            </div>
+
+          </div>
+        </details>
+
+        <button class="btn-primary" id="convert-btn" disabled
+                aria-live="polite">
+          <span id="btn-text">Converter Planilha</span>
+          <span class="spinner hidden" id="spinner" aria-hidden="true"></span>
+        </button>
+
+        <p class="error-msg hidden" id="error-msg" role="alert"></p>
+
+      </section>
+
+      <!-- ── Histórico ─────────────────────────────────────── -->
+      <section class="hidden" id="history-section" aria-label="Histórico de conversões">
+        <div class="card">
+          <div class="history-head">
+            <h2 class="card-title" style="margin:0">Histórico</h2>
+            <button class="btn-icon" id="clear-history-btn"
+                    title="Limpar histórico" aria-label="Limpar histórico">🗑</button>
+          </div>
+          <ul class="history-list" id="history-list"></ul>
+        </div>
+      </section>
+
+      <!-- ── Results ─────────────────────────────────────── -->
+      <section class="results hidden" id="results" aria-label="Resultado da conversão">
+
+        <!-- Stat cards -->
+        <div class="stats-grid" role="list" aria-label="Resumo do container">
+
+          <div class="stat-card" role="listitem">
+            <div class="stat-value" id="stat-total">—</div>
+            <div class="stat-label">Scooters</div>
+          </div>
+
+          <div class="stat-card" role="listitem">
+            <div class="stat-value" id="stat-models">—</div>
+            <div class="stat-label">Modelos</div>
+          </div>
+
+          <div class="stat-card" role="listitem">
+            <div class="stat-value" id="stat-colors">—</div>
+            <div class="stat-label">Cores</div>
+          </div>
+
+          <div class="stat-card" id="stat-acc-card" role="listitem">
+            <div class="stat-value" id="stat-acc">—</div>
+            <div class="stat-label" id="stat-acc-label">Acessórios</div>
+          </div>
+
+        </div>
+
+        <!-- Model breakdown -->
+        <div class="card">
+          <h2 class="card-title">Detalhamento por Modelo</h2>
+          <div class="table-wrap">
+            <table class="data-table" id="models-table">
+              <thead>
+                <tr>
+                  <th scope="col">Modelo</th>
+                  <th scope="col">Qtd</th>
+                  <th scope="col">Cores</th>
+                </tr>
+              </thead>
+              <tbody id="models-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Boxes with inline parts (XE-11 style, hidden when absent) -->
+        <div class="card card-warning hidden" id="acc-boxes-card">
+          <h2 class="card-title">📦 Caixas com Peças Avulsas</h2>
+          <div class="table-wrap">
+            <table class="data-table" id="acc-boxes-table">
+              <thead>
+                <tr>
+                  <th scope="col">Caixa</th>
+                  <th scope="col">Conteúdo</th>
+                </tr>
+              </thead>
+              <tbody id="acc-boxes-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Accessories (hidden when absent) -->
+        <div class="card card-warning hidden" id="acc-card">
+          <h2 class="card-title">⚠ Acessórios no Container</h2>
+          <div class="table-wrap">
+            <table class="data-table" id="acc-table">
+              <thead>
+                <tr>
+                  <th scope="col">Peça</th>
+                  <th scope="col">Unidade</th>
+                  <th scope="col">Quantidade</th>
+                </tr>
+              </thead>
+              <tbody id="acc-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Warnings (hidden when absent) -->
+        <div class="card card-error hidden" id="warn-card"
+             role="alert" aria-live="polite">
+          <h2 class="card-title">Atenção — Verificar antes de importar</h2>
+          <ul class="warn-list" id="warn-list"></ul>
+        </div>
+
+        <!-- Preview -->
+        <div class="card hidden" id="preview-card">
+          <div class="preview-head">
+            <h2 class="card-title" style="margin:0">Prévia da planilha convertida</h2>
+            <button class="btn-toggle" id="preview-toggle">Mostrar</button>
+          </div>
+          <div class="hidden" id="preview-table-wrap">
+            <div class="table-wrap" style="margin-top:16px">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Modelo</th>
+                    <th scope="col">Caixa</th>
+                    <th scope="col">Chassi</th>
+                    <th scope="col">Motor</th>
+                    <th scope="col">Cor</th>
+                  </tr>
+                </thead>
+                <tbody id="preview-tbody"></tbody>
+              </table>
+            </div>
+            <p class="preview-footer hidden" id="preview-footer"></p>
+          </div>
+        </div>
+
+        <!-- Print accessories -->
+        <button class="btn-print hidden" id="print-btn">
+          <span aria-hidden="true">🖨</span>
+          <span>Imprimir Lista de Peças</span>
+        </button>
+
+        <!-- Download -->
+        <button class="btn-download" id="download-btn">
+          <span aria-hidden="true">⬇</span>
+          <span id="download-label">Baixar arquivo convertido</span>
+        </button>
+
+        <button class="btn-secondary" id="new-btn">
+          Converter outra planilha
+        </button>
+
+      </section>
+
+    </main>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
