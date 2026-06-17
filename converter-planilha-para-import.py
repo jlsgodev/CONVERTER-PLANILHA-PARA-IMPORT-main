@@ -40,6 +40,29 @@ ENGLISH_COLORS = {
     "Metallic Gray", "WINE RED", "SILVER GRAY",
 }
 
+# Cores em inglês de planilhas já traduzidas (Formato C) → forma canônica.
+# Chaves em minúsculas para correspondência case-insensitive.
+COLOR_EN_ALIASES = {
+    "metallic gray":      "Metallic",
+    "metallic grey":      "Metallic",
+    "silver gray":        "Silver",
+    "silver grey":        "Silver",
+    "wine red":           "Red",
+    "black carbon fiber": "Carbon",
+    "blackish green":     "Green",
+    # Cores já canônicas — apenas normaliza a capitalização (ex.: "ORANGE" → "Orange")
+    "red": "Red", "green": "Green", "white": "White", "black": "Black",
+    "blue": "Blue", "silver": "Silver", "metallic": "Metallic",
+    "orange": "Orange", "coffee": "Coffee", "yellow": "Yellow",
+    "carbon": "Carbon", "uk flag": "UK Flag",
+}
+
+# Cabeçalho do Formato C (planilha já no layout de saída) → campo interno
+PREFORMATTED_HEADERS = {
+    "型号": "model", "箱号": "box", "车架号": "vin",
+    "电机号": "motor", "颜色": "color",
+}
+
 # Palavras que indicam linha de acessório/configuração, não veículo
 SKIP_KEYWORDS = {"battery", "bateria", "电池", "配件", "accessories", "parts"}
 
@@ -131,6 +154,47 @@ def detect_format(ws) -> str:
             if cell and "：" in str(cell):
                 return "B"
     return "A"
+
+
+def find_preformatted_header(ws):
+    """Formato C: localiza a linha de cabeçalho com 型号 + 车架号 e mapeia campo→coluna."""
+    for row_idx, row in enumerate(ws.iter_rows(min_row=1, max_row=3, values_only=True), 1):
+        colmap = {}
+        for col_idx, cell in enumerate(row):
+            field = PREFORMATTED_HEADERS.get(str(cell).strip() if cell else "")
+            if field:
+                colmap[field] = col_idx
+        if "model" in colmap and "vin" in colmap:
+            return row_idx, colmap
+    return None
+
+
+def read_format_c(ws, header_row: int, colmap: dict, default_model: str | None) -> list[dict]:
+    """Formato C: planilha já no layout de saída; colunas localizadas pelo nome do cabeçalho."""
+    rows_out = []
+    for row in ws.iter_rows(min_row=header_row + 1, values_only=True):
+        values = list(row)
+
+        def cell(field):
+            i = colmap.get(field, -1)
+            return values[i] if 0 <= i < len(values) else None
+
+        vin = cell("vin")
+        if not vin or not is_valid_vin(vin):
+            continue
+
+        color = translate_color(cell("color"))
+        color = COLOR_EN_ALIASES.get(color.lower(), color)
+
+        model = cell("model")
+        rows_out.append({
+            "model": str(model).strip() if model else (extract_model_from_vin(str(vin)) or default_model or ""),
+            "box":   fmt_box(cell("box")),
+            "vin":   str(vin).strip(),
+            "motor": str(cell("motor")).strip() if cell("motor") else "",
+            "color": color,
+        })
+    return rows_out
 
 
 def parse_label_value(cell_text: str) -> str:
@@ -318,11 +382,16 @@ def main():
             print(f"  Aba '{sheet_name}': ignorada (acessórios)")
             continue
 
-        fmt = detect_format(ws)
-        if fmt == "B":
-            records = read_format_b(ws, args.model)
+        pre = find_preformatted_header(ws)
+        if pre:
+            fmt = "C"
+            records = read_format_c(ws, pre[0], pre[1], args.model)
         else:
-            records = read_format_a(ws, args.model)
+            fmt = detect_format(ws)
+            if fmt == "B":
+                records = read_format_b(ws, args.model)
+            else:
+                records = read_format_a(ws, args.model)
 
         if records:
             print(f"  Aba '{sheet_name}' [{fmt}]: {len(records)} veículos")

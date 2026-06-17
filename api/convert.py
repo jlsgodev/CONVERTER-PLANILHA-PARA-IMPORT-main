@@ -38,8 +38,21 @@ COLOR_MAP: dict[str, str] = {
     "英国旗": "UK Flag",  "UKFLAG": "UK Flag",
 }
 
+# Supplier English color variants (already-translated sheets, e.g. HE-15) → canonical.
+# Keyed lowercase for case-insensitive matching ("SILVER GRAY", "Silver Gray", …).
+COLOR_EN_ALIASES: dict[str, str] = {
+    "metallic gray":      "Metallic",
+    "metallic grey":      "Metallic",
+    "silver gray":        "Silver",
+    "silver grey":        "Silver",
+    "wine red":           "Red",
+    "black carbon fiber": "Carbon",
+    "blackish green":     "Green",
+}
+
 # Maps lowercase English color names → canonical form (handles already-English inputs)
 _EN_NORMALIZE: dict[str, str] = {v.lower(): v for v in COLOR_MAP.values()}
+_EN_NORMALIZE.update(COLOR_EN_ALIASES)
 
 # Known translated color values — used to detect untranslated colors in warnings
 _KNOWN_EN_COLORS: frozenset[str] = frozenset(COLOR_MAP.values())
@@ -54,6 +67,17 @@ _COL_WIDTHS = {"A": 14, "B": 16, "C": 28, "D": 28, "E": 22}
 ACCESSORY_HEADER_NAME  = {"配件名称", "规格名称", "品名"}
 ACCESSORY_HEADER_UNIT  = {"单位"}
 ACCESSORY_HEADER_QTY   = {"数量"}
+
+# ── Format C — pre-formatted sheets (already in output layout, e.g. HE-15) ──
+# Header text → internal field. Columns located by name, not position, so the
+# parser tolerates reordering and extra columns (净重/毛重/尺寸 are ignored).
+PREFORMATTED_HEADERS: dict[str, str] = {
+    "型号": "model",
+    "箱号": "box",
+    "车架号": "vin",
+    "电机号": "motor",
+    "颜色": "color",
+}
 
 # ── Parts translation ────────────────────────────────────────
 PARTS_MAP: dict[str, dict[str, str]] = {
@@ -424,6 +448,19 @@ def detect_format(ws) -> str:                               # CC: 2
             return "B"
     return "A"
 
+
+def find_preformatted_header(ws) -> "tuple[int, dict[str, int]] | None":  # CC: 3
+    """Format C: locate the header row carrying 型号 + 车架号 and map field→column."""
+    for row_idx, row in enumerate(ws.iter_rows(min_row=1, max_row=3, values_only=True), 1):
+        colmap: dict[str, int] = {}
+        for col_idx, cell in enumerate(row):
+            field = PREFORMATTED_HEADERS.get(str(cell).strip() if cell else "")
+            if field:
+                colmap[field] = col_idx
+        if "model" in colmap and "vin" in colmap:
+            return row_idx, colmap
+    return None
+
 # ============================================================
 # Row helpers — CC ≤ 3
 # ============================================================
@@ -460,6 +497,25 @@ def _extract_acc_note(text: str) -> str:                    # CC: 2
     return ""
 
 
+def parse_row_c(values: list, colmap: dict[str, int], default_model: str | None, extra_colors=None) -> dict | None:  # CC: 3
+    def cell(field: str):
+        i = colmap.get(field, -1)
+        return values[i] if 0 <= i < len(values) else None
+
+    vin = cell("vin")
+    if not vin or not is_valid_vin(vin):
+        return None
+
+    model = cell("model")
+    return {
+        "model": str(model).strip() if model else (model_from_vin(str(vin)) or default_model or ""),
+        "box":   format_box(cell("box")),
+        "vin":   str(vin).strip(),
+        "motor": str(cell("motor")).strip() if cell("motor") else "",
+        "color": translate_color(cell("color"), extra_colors),
+    }
+
+
 def parse_row_b(values: list, current_model: str | None, extra_colors=None) -> dict | None:  # CC: 3
     kv: dict[str, str] = {}
     acc_note = ""
@@ -494,9 +550,19 @@ def parse_row_b(values: list, current_model: str | None, extra_colors=None) -> d
 # ============================================================
 
 def read_vehicle_sheet(ws, default_model: str | None, extra_colors=None) -> list[dict]:
+    pre = find_preformatted_header(ws)
+    if pre:
+        header_row, colmap = pre
+        records: list[dict] = []
+        for row in ws.iter_rows(min_row=header_row + 1, values_only=True):
+            rec = parse_row_c(list(row), colmap, default_model, extra_colors)
+            if rec:
+                records.append(rec)
+        return records
+
     fmt           = detect_format(ws)
     current_model = default_model
-    records: list[dict] = []
+    records = []
 
     for idx, row in enumerate(ws.iter_rows(values_only=True), 1):
         if idx == 1:

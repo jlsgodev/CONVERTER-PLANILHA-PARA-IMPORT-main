@@ -46,6 +46,15 @@ Colunas fixas, nessa ordem:
   - Detectados pela chave `售后件` (fullwidth `：` ou halfwidth `:`)
   - Retornados como `acc_boxes` nos stats (caixa + texto livre)
 
+### Formato C — Pré-formatado / já no layout de saída (HE-15)
+
+- Linha 1: **cabeçalhos** `型号, 箱号, 车架号, 电机号, 颜色, 净重, 毛重, 尺寸` (pode ter colunas extras de peso/dimensão)
+- Dados a partir da **linha 2**
+- A planilha já vem praticamente no formato de saída; colunas localizadas pelo **nome do cabeçalho** (não por posição), tolerando reordenação e colunas extras
+- Modelo já vem na coluna `型号` (ex: `HE-15`); chassi começa com `R2W`
+- Cores **já vêm em inglês**, porém em forma descritiva (`Metallic Gray`, `SILVER GRAY`, `Wine Red`, `Black carbon fiber`, `Blackish Green`) → normalizadas para o canônico via `COLOR_EN_ALIASES` (case-insensitive)
+- Detecção: linha de cabeçalho contendo `型号` **e** `车架号` (ver `find_preformatted_header`); tem prioridade sobre A/B
+
 ## Lógica de extração do modelo
 
 1. Tenta regex `^([A-Z]+-\d+)(?=[A-Z\d])` sobre o chassi → captura `JE-2`, `JE-7`, `HE-15`, etc.
@@ -68,6 +77,16 @@ Colunas fixas, nessa ordem:
 咖/咖啡色 → Coffee
 碳纤黑 → Carbon
 英国旗/UKFLAG → UK Flag
+```
+
+Cores já em inglês (Formato C) normalizadas para o canônico via `COLOR_EN_ALIASES`:
+
+```text
+Metallic Gray / Metallic Grey → Metallic
+Silver Gray / SILVER GRAY     → Silver
+Wine Red                      → Red
+Black carbon fiber            → Carbon
+Blackish Green                → Green
 ```
 
 ## Stats retornados pela API
